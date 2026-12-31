@@ -86,6 +86,7 @@
       border-radius: 28px;
       background: var(--glass);
       backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--border);
       box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55), inset 0 0 40px rgba(245, 208, 138, 0.05);
     }
@@ -157,12 +158,35 @@
       color: rgba(248, 245, 240, 0.56);
     }
 
+    .cant-wait-btn {
+      margin-top: 18px;
+      min-height: 44px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(245, 208, 138, 0.12);
+      color: var(--gold);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .cant-wait-btn:hover {
+      background: rgba(245, 208, 138, 0.22);
+      border-color: var(--gold);
+      transform: translateY(-1px);
+    }
+
     /* UNLOCKED SCREEN */
     .reveal-card {
       padding: clamp(28px, 5vw, 52px) clamp(22px, 5vw, 48px);
       border-radius: 28px;
       background: rgba(14, 20, 40, 0.76);
       backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
       border: 1px solid var(--border);
       box-shadow: 0 28px 90px rgba(0, 0, 0, 0.65), 0 0 60px rgba(245, 208, 138, 0.1);
       animation: cardRise 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -357,6 +381,12 @@
       }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      .lantern {
+        animation-duration: 26s;
+      }
+    }
+
     @media (min-width: 600px) and (max-width: 1024px) {
       .screen {
         max-width: 620px;
@@ -415,6 +445,7 @@
         </div>
 
         <p class="lock-note">Strictly locked until 1st January, 12:00 AM local time.</p>
+        <button id="cantWaitBtn" class="cant-wait-btn" type="button">I can't wait</button>
       </div>
     </section>
 
@@ -470,6 +501,7 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
     const hoursEl = document.getElementById('hours');
     const minutesEl = document.getElementById('minutes');
     const secondsEl = document.getElementById('seconds');
+    const cantWaitBtn = document.getElementById('cantWaitBtn');
 
     const canvas = document.getElementById('skyCanvas');
     const ctx = canvas.getContext('2d');
@@ -479,10 +511,13 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
     const audioStatus = document.getElementById('audioStatus');
     const audioToggleBtn = document.getElementById('audioToggleBtn');
 
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     let width = 0;
     let height = 0;
     let unlocked = false;
     let countdownInterval = null;
+    let showInterval = null;
     let stars = [];
     let fireworks = [];
     let particles = [];
@@ -521,7 +556,8 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
     }
 
     function burstFirework(x, y, color) {
-      const count = width < 600 ? 40 : 65;
+      const baseCount = width < 600 ? 40 : 65;
+      const count = prefersReducedMotion ? Math.max(16, Math.floor(baseCount * 0.45)) : baseCount;
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
         const speed = Math.random() * 4.5 + 1.5;
@@ -615,19 +651,28 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
     });
 
     function startFireworksShow(durationMs = 15000) {
-      for (let i = 0; i < 6; i++) {
+      if (showInterval) {
+        clearInterval(showInterval);
+        showInterval = null;
+      }
+
+      const initialCount = prefersReducedMotion ? 3 : 6;
+      for (let i = 0; i < initialCount; i++) {
         setTimeout(() => spawnFirework(), i * 160);
       }
 
-      const showInterval = setInterval(() => {
+      showInterval = setInterval(() => {
         spawnFirework();
-        if (Math.random() < 0.7) {
+        if (!prefersReducedMotion && Math.random() < 0.7) {
           setTimeout(() => spawnFirework(), 140);
         }
-      }, 420);
+      }, prefersReducedMotion ? 900 : 420);
 
       setTimeout(() => {
-        clearInterval(showInterval);
+        if (showInterval) {
+          clearInterval(showInterval);
+          showInterval = null;
+        }
       }, durationMs);
     }
 
@@ -637,6 +682,7 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
 
       if (countdownInterval) {
         clearInterval(countdownInterval);
+        countdownInterval = null;
       }
 
       lockScreen.classList.add('hidden');
@@ -645,6 +691,10 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
       tryPlayAudio();
       startFireworksShow(15000);
     }
+
+    cantWaitBtn.addEventListener('click', () => {
+      unlockMidnight();
+    });
 
     function pad(n) {
       return String(Math.max(0, n)).padStart(2, '0');
@@ -675,13 +725,19 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
     updateCountdown();
     countdownInterval = setInterval(updateCountdown, 500);
 
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !unlocked) {
+        updateCountdown();
+      }
+    });
+
     // Lantern wish sender + Google Form sync
     const wishForm = document.getElementById('wishForm');
     const wishInput = document.getElementById('wishInput');
     const wishStatus = document.getElementById('wishStatus');
 
     async function sendWishToGoogleForm(wishText) {
-      if (GOOGLE_FORM_ACTION.includes('YOUR_FORM_ID')) {
+      if (!GOOGLE_FORM_ACTION || GOOGLE_FORM_ACTION.includes('YOUR_FORM_ID')) {
         throw new Error('Missing form ID');
       }
       const body = new URLSearchParams({ [GOOGLE_FORM_ENTRY]: wishText });
@@ -715,7 +771,7 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
       lantern.appendChild(flame);
       lanternLayer.appendChild(lantern);
 
-      setTimeout(() => lantern.remove(), 18500);
+      setTimeout(() => lantern.remove(), 27000);
     }
 
     wishForm.addEventListener('submit', async (e) => {
@@ -732,7 +788,7 @@ See ami jani j ami ekdom e kharap boyfrienddd j aage onk bhulbhal kaaj koreche b
         await sendWishToGoogleForm(wish);
         wishStatus.textContent = 'Your wish lantern is floating into 2027 (and saved).';
       } catch {
-        wishStatus.textContent = 'Lantern launched! (Add your YOUR_FORM_ID to save to Google Forms.)';
+        wishStatus.textContent = 'Lantern launched! (Add your Google Form ID to save to Google Forms.)';
       }
     });
   </script>
